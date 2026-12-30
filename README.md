@@ -1,27 +1,60 @@
 # besto-local-seo-audit
 
-A free, open-source command-line audit for local business websites.
-It checks the basics that decide whether a local business gets found:
-NAP signals, LocalBusiness schema, titles and meta descriptions, heading
-structure, image alt text, sitemap and robots.txt, and Google Business
-Profile link presence. No paid API key required.
+Free, zero-dependency open-source Python CLI for Local SEO, LocalBusiness/Organization JSON-LD, image alt coverage, crawlability, Google Maps/GBP review links, and NAP audits.
 
-Maintained by Besto Technologies, a digital marketing agency in Lahore,
-Pakistan. Built from real client audit work, released under the MIT licence
-so other agencies, freelancers and local businesses can use and improve it.
+Repository: https://github.com/mehmoodahmad1/besto-local-seo-audit
 
-## Status
-v0.1 in preparation. First release will include:
-- Single-URL audit with a scored report (terminal + JSON)
-- LocalBusiness / Organization schema detection
-- Title, meta description, H1 and image-alt checks
-- Sitemap and robots.txt presence checks
-- GBP and review-link presence checks
+## Installation
 
-## Contributing
-Contributions are welcome: new checks, report formats, translations and
-documentation. See CONTRIBUTING.md. Good first issues are labelled
-`good first issue`.
+Requires **Python 3.10+**. Zero third-party dependencies (100% Python standard library) and zero paid APIs.
 
-## Licence
-MIT. See LICENSE.
+~~~bash
+git clone https://github.com/mehmoodahmad1/besto-local-seo-audit.git
+cd besto-local-seo-audit
+pip install -e .
+~~~
+
+## Usage
+
+Run directly as a Python module or via the installed CLI command:
+
+~~~bash
+# Standard human-readable audit (score out of 100)
+python -m besto_local_seo_audit https://example.com
+
+# Machine-readable JSON output
+python -m besto_local_seo_audit https://example.com --json
+
+# Roman Urdu labels and messages (terminal-safe across Windows, macOS, and Linux)
+python -m besto_local_seo_audit https://example.com --urdu
+
+# Combine JSON + Roman Urdu and custom timeout
+python -m besto_local_seo_audit https://example.com --json --urdu --timeout 15
+
+# Or use the installed console command
+besto-local-seo-audit https://example.com
+~~~
+
+## What It Checks (100-Point Breakdown)
+
+| Category | Check | Max Points | Pass Criteria |
+|---|---|---:|---|
+| On-Page | `title` | 10 | Present, 30-60 characters |
+| On-Page | `meta_description` | 8 | Present, 110-160 characters |
+| On-Page | `h1` | 7 | Exactly one non-empty `<h1>` |
+| Schema | `jsonld_local_entity` | 20 | `LocalBusiness` or `Organization` JSON-LD with `name`, `address`, `telephone`, `openingHours` |
+| Images | `image_alt` | 10 | 100% of `<img>` tags have non-empty `alt` text |
+| Crawlability | `robots_txt` | 8 | `/robots.txt` returns HTTP 200 with a `Sitemap:` directive |
+| Crawlability | `sitemap_xml` | 7 | `/sitemap.xml` returns HTTP 200 (falls back to robots-referenced sitemap with a warning) |
+| Local Signals | `maps_gbp_reviews` | 15 | Google Maps/GBP link or embed + direct Google review link |
+| Local Signals | `nap_signals` | 15 | Phone (`tel:` or pattern), email (`mailto:` or pattern), and address signals |
+
+## Running Tests (Offline, Zero Network)
+
+~~~bash
+python -m unittest discover -s tests -v
+~~~
+
+## License
+
+MIT License - built by Besto Technologies (https://bestotechnologies.com/).
