@@ -42,7 +42,8 @@ besto-local-seo-audit https://example.com
 | On-Page | `title` | 10 | Present, 30-60 characters |
 | On-Page | `meta_description` | 8 | Present, 110-160 characters |
 | On-Page | `h1` | 7 | Exactly one non-empty `<h1>` |
-| Schema | `jsonld_local_entity` | 20 | `LocalBusiness` or `Organization` JSON-LD with `name`, `address`, `telephone`, `openingHours` |
+| On-Page | `canonical` | 5 | Single `<link rel="canonical">` matching the audited URL (missing = fail; mismatch or multiple = warning) |
+| Schema | `jsonld_local_entity` | 15 | `LocalBusiness` or `Organization` JSON-LD with `name`, `address`, `telephone`, `openingHours` |
 | Images | `image_alt` | 10 | 100% of `<img>` tags have non-empty `alt` text |
 | Crawlability | `robots_txt` | 8 | `/robots.txt` returns HTTP 200 with a `Sitemap:` directive |
 | Crawlability | `sitemap_xml` | 7 | `/sitemap.xml` returns HTTP 200 (falls back to robots-referenced sitemap with a warning) |
