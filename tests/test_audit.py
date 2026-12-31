@@ -14,6 +14,7 @@ from besto_local_seo_audit.audit import (
     FetchResponse,
     InvalidURLError,
     NonHTMLError,
+    audit_html,
     audit_url,
 )
 
@@ -21,6 +22,7 @@ PERFECT_HTML = """<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <link rel="canonical" href="https://example.com/">
   <title>Local SEO Agency in Lahore | Besto Technologies</title>
   <meta name="description" content="Besto Technologies provides technical SEO, Google Maps 3-Pack Local SEO, and web engineering in Lahore since July 2012 with transparent PKR pricing.">
   <script type="application/ld+json">
@@ -133,7 +135,7 @@ class TestBestoLocalSEOAudit(unittest.TestCase):
         self.assertEqual(report.score, 100)
         self.assertEqual(report.max_score, 100)
         self.assertEqual(report.grade, "A")
-        self.assertEqual(report.summary, {"pass": 9, "warn": 0, "fail": 0})
+        self.assertEqual(report.summary, {"pass": 10, "warn": 0, "fail": 0})
 
     def test_weak_page_flags_missing_elements_and_ignores_dates_as_phones(self) -> None:
         fetcher = make_mock_fetcher(
@@ -186,7 +188,7 @@ class TestBestoLocalSEOAudit(unittest.TestCase):
         self.assertEqual(by_id["h1"].status, "warn")
         self.assertEqual(by_id["h1"].details["count"], 2)
         self.assertEqual(by_id["jsonld_local_entity"].status, "warn")
-        self.assertEqual(by_id["jsonld_local_entity"].score, 8)
+        self.assertEqual(by_id["jsonld_local_entity"].score, 6)
         self.assertEqual(by_id["sitemap_xml"].status, "warn")
         self.assertEqual(by_id["sitemap_xml"].score, 5)
         self.assertEqual(by_id["maps_gbp_reviews"].status, "warn")
@@ -263,7 +265,7 @@ class TestBestoLocalSEOAudit(unittest.TestCase):
         parsed = json.loads(buf.getvalue())
         self.assertEqual(parsed["score"], 100)
         self.assertEqual(parsed["language"], "en")
-        self.assertEqual(len(parsed["checks"]), 9)
+        self.assertEqual(len(parsed["checks"]), 10)
 
         # --urdu human-readable mode
         buf_ur = io.StringIO()
@@ -289,6 +291,48 @@ class TestBestoLocalSEOAudit(unittest.TestCase):
             err_code_text = main(["invalid-url", "--urdu"], fetcher=fetcher)
         self.assertEqual(err_code_text, 1)
         self.assertIn("Khata (Error) [invalid_url]", stderr_buf.getvalue())
+
+
+class CanonicalCheckTests(unittest.TestCase):
+    def _canonical(self, html: str, url: str = "https://example.com/page"):
+        report = audit_html(html, url)
+        return next(c for c in report.checks if c.id == "canonical")
+
+    def test_missing_canonical_fails(self) -> None:
+        check = self._canonical("<html><head><title>Example Page Title Here</title></head></html>")
+        self.assertEqual(check.status, "fail")
+        self.assertEqual(check.score, 0)
+        self.assertEqual(check.max_score, 5)
+
+    def test_matching_canonical_passes(self) -> None:
+        html = '<html><head><link rel="canonical" href="https://example.com/page"></head></html>'
+        check = self._canonical(html)
+        self.assertEqual(check.status, "pass")
+        self.assertEqual(check.score, 5)
+        self.assertEqual(check.details["canonical_url"], "https://example.com/page")
+
+    def test_mismatched_canonical_warns_with_both_urls(self) -> None:
+        html = '<html><head><link rel="canonical" href="https://example.com/other"></head></html>'
+        check = self._canonical(html)
+        self.assertEqual(check.status, "warn")
+        self.assertEqual(check.score, 2)
+        self.assertIn("https://example.com/other", check.message)
+        self.assertIn("https://example.com/page", check.message)
+
+    def test_relative_canonical_resolves(self) -> None:
+        html = '<html><head><link rel="canonical" href="/page"></head></html>'
+        check = self._canonical(html)
+        self.assertEqual(check.status, "pass")
+        self.assertEqual(check.details["canonical_url"], "https://example.com/page")
+
+    def test_multiple_canonicals_warn(self) -> None:
+        html = (
+            '<html><head><link rel="canonical" href="https://example.com/page">'
+            '<link rel="canonical" href="https://example.com/page"></head></html>'
+        )
+        check = self._canonical(html)
+        self.assertEqual(check.status, "warn")
+        self.assertEqual(len(check.details["canonical_urls"]), 2)
 
 
 if __name__ == "__main__":
