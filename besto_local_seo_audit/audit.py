@@ -281,6 +281,7 @@ class _PageHTMLParser(HTMLParser):
         self._in_address = False
         self._current_address: list[str] = []
         self._ignored_depth = 0
+        self.canonical_urls: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
@@ -322,6 +323,11 @@ class _PageHTMLParser(HTMLParser):
             src = (attr_map.get("src") or "").strip()
             if src:
                 self.iframe_srcs.append(src)
+        elif t == "link":
+            rel_tokens = (attr_map.get("rel") or "").lower().split()
+            href = (attr_map.get("href") or "").strip()
+            if "canonical" in rel_tokens and href:
+                self.canonical_urls.append(href)
         elif t == "address":
             self._in_address = True
             self._current_address = []
@@ -568,7 +574,7 @@ def _check_jsonld(parser: _PageHTMLParser) -> tuple[CheckResult, list[str]]:
                 category="Schema",
                 status="fail",
                 score=0,
-                max_score=20,
+                max_score=15,
                 message="No LocalBusiness or Organization JSON-LD detected.",
                 message_ur="LocalBusiness ya Organization JSON-LD schema nahi mila.",
                 details={
@@ -606,7 +612,7 @@ def _check_jsonld(parser: _PageHTMLParser) -> tuple[CheckResult, list[str]]:
     }
 
     present_count = sum(1 for v in fields.values() if v)
-    score = 4 + (present_count * 4)
+    score = 3 + (present_count * 3)
     missing_fields = [k for k, v in fields.items() if not v]
 
     if present_count == 4:
@@ -630,7 +636,7 @@ def _check_jsonld(parser: _PageHTMLParser) -> tuple[CheckResult, list[str]]:
             category="Schema",
             status=status,
             score=score,
-            max_score=20,
+            max_score=15,
             message=msg,
             message_ur=msg_ur,
             details={
@@ -642,6 +648,68 @@ def _check_jsonld(parser: _PageHTMLParser) -> tuple[CheckResult, list[str]]:
             },
         ),
         schema_urls,
+    )
+
+
+def _normalize_url_for_compare(url: str) -> tuple[str, str, str, str]:
+    parts = urllib.parse.urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    if parts.port and not ((scheme == "https" and parts.port == 443) or (scheme == "http" and parts.port == 80)):
+        host = f"{host}:{parts.port}"
+    path = parts.path or "/"
+    if len(path) > 1:
+        path = path.rstrip("/") or "/"
+    return (scheme, host, path, parts.query)
+
+
+def _check_canonical(parser: _PageHTMLParser, page_url: str) -> CheckResult:
+    max_score = 5
+    if not parser.canonical_urls:
+        return CheckResult(
+            id="canonical",
+            category="On-Page",
+            status="fail",
+            score=0,
+            max_score=max_score,
+            message="No canonical link tag found.",
+            message_ur="Canonical link tag nahi mila.",
+            details={"canonical_urls": [], "page_url": page_url},
+        )
+    resolved = [urllib.parse.urljoin(page_url, href) for href in parser.canonical_urls]
+    canonical_url = resolved[0]
+    details = {"canonical_url": canonical_url, "canonical_urls": resolved, "page_url": page_url}
+    if len(resolved) > 1:
+        return CheckResult(
+            id="canonical",
+            category="On-Page",
+            status="warn",
+            score=2,
+            max_score=max_score,
+            message=f"Multiple canonical tags found ({len(resolved)}); first is {canonical_url}.",
+            message_ur=f"Multiple canonical tags mile ({len(resolved)}); pehla {canonical_url} hai.",
+            details=details,
+        )
+    if _normalize_url_for_compare(canonical_url) != _normalize_url_for_compare(page_url):
+        return CheckResult(
+            id="canonical",
+            category="On-Page",
+            status="warn",
+            score=2,
+            max_score=max_score,
+            message=f"Canonical URL {canonical_url} does not match the audited URL {page_url}.",
+            message_ur=f"Canonical URL {canonical_url} audited URL {page_url} se match nahi karta.",
+            details=details,
+        )
+    return CheckResult(
+        id="canonical",
+        category="On-Page",
+        status="pass",
+        score=max_score,
+        max_score=max_score,
+        message=f"Canonical URL matches the audited URL: {canonical_url}.",
+        message_ur=f"Canonical URL audited URL se match karta hai: {canonical_url}.",
+        details=details,
     )
 
 
@@ -1003,6 +1071,7 @@ def audit_html(
         _check_title(parser),
         _check_meta_description(parser),
         _check_h1(parser),
+        _check_canonical(parser, final_url or url),
     ]
     jsonld_check, schema_urls = _check_jsonld(parser)
     checks.append(jsonld_check)
