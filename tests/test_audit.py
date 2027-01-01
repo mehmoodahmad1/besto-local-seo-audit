@@ -16,6 +16,7 @@ from besto_local_seo_audit.audit import (
     NonHTMLError,
     audit_html,
     audit_url,
+    format_json,
 )
 
 PERFECT_HTML = """<!doctype html>
@@ -346,7 +347,7 @@ class JsonSchemaDocumentationTests(unittest.TestCase):
             url="https://example.com/",
             final_url="https://example.com/",
         )
-        payload = result.to_dict()
+        payload = json.loads(format_json(result))
         self.assertEqual(
             list(payload.keys()),
             [
