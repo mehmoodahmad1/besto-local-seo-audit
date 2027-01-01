@@ -16,6 +16,7 @@ from besto_local_seo_audit.audit import (
     NonHTMLError,
     audit_html,
     audit_url,
+    format_json,
 )
 
 PERFECT_HTML = """<!doctype html>
@@ -337,3 +338,74 @@ class CanonicalCheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JsonSchemaDocumentationTests(unittest.TestCase):
+    def test_json_output_documented_schema_fields(self):
+        result = audit_html(
+            PERFECT_HTML,
+            url="https://example.com/",
+            final_url="https://example.com/",
+        )
+        payload = json.loads(format_json(result))
+        self.assertEqual(
+            list(payload.keys()),
+            [
+                "tool",
+                "version",
+                "language",
+                "url",
+                "final_url",
+                "score",
+                "max_score",
+                "grade",
+                "summary",
+                "checks",
+            ],
+        )
+        self.assertEqual(payload["tool"], "besto-local-seo-audit")
+        self.assertEqual(payload["version"], "0.1.0")
+        self.assertIn(payload["language"], {"en", "ur"})
+        self.assertEqual(set(payload["summary"].keys()), {"pass", "warn", "fail"})
+        self.assertTrue(payload["checks"])
+        for check in payload["checks"]:
+            self.assertEqual(
+                set(check.keys()),
+                {
+                    "id",
+                    "category",
+                    "status",
+                    "score",
+                    "max_score",
+                    "message",
+                    "message_ur",
+                    "details",
+                    "display_message",
+                },
+            )
+            self.assertIn(check["status"], {"pass", "warn", "fail"})
+            self.assertIsInstance(check["details"], dict)
+
+    def test_json_error_shape_and_exit_code(self):
+        from unittest import mock
+
+        from besto_local_seo_audit import __main__ as cli_main
+        from besto_local_seo_audit.audit import AuditError
+
+        err = AuditError("Invalid URL")
+        err.code = "invalid_url"
+        stdout_buf = io.StringIO()
+        with mock.patch.object(cli_main, "audit_url", side_effect=err):
+            with redirect_stdout(stdout_buf):
+                exit_code = cli_main.main(["https://example.com", "--json"])
+        self.assertEqual(exit_code, 1)
+        payload = json.loads(stdout_buf.getvalue())
+        self.assertEqual(
+            set(payload.keys()),
+            {"tool", "version", "error", "error_code", "message"},
+        )
+        self.assertEqual(payload["tool"], "besto-local-seo-audit")
+        self.assertEqual(payload["version"], "0.1.0")
+        self.assertIs(payload["error"], True)
+        self.assertEqual(payload["error_code"], "invalid_url")
+        self.assertEqual(payload["message"], "Invalid URL")

@@ -35,6 +35,81 @@ python -m besto_local_seo_audit https://example.com --json --urdu --timeout 15
 besto-local-seo-audit https://example.com
 ~~~
 
+## Exit Codes
+
+| Code | Meaning |
+| ---: | --- |
+| `0` | The audit completed successfully, regardless of the score or whether individual checks passed, warned, or failed. `--help` and `--version` also exit with `0`. |
+| `1` | The audit could not be completed, for example because the URL is invalid, the main page returns HTTP 400 or above, the response is not HTML, or a network error occurs. |
+| `2` | Invalid command-line usage, such as a missing URL or an unknown option. |
+
+A low score does not by itself cause a non-zero exit code. Scripts that need a quality threshold should read the `score` field from the JSON output and apply their own threshold.
+
+## JSON Output Schema
+
+Use `--json` to print a single JSON object to stdout. A successful audit has these top-level fields, in this order:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tool` | string | Always `"besto-local-seo-audit"`. |
+| `version` | string | Tool version, currently `"0.1.0"`. |
+| `language` | string | `"en"` by default, or `"ur"` with `--urdu`. |
+| `url` | string | The URL supplied on the command line. |
+| `final_url` | string | The final URL after any redirects. |
+| `score` | integer | Total score. |
+| `max_score` | integer | Maximum possible score, currently `100`. |
+| `grade` | string | Letter grade derived from `score`. |
+| `summary` | object | Counts of checks by status; see below. |
+| `checks` | array | One object per check; see below. |
+
+The `summary` object contains:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `pass` | integer | Number of checks with status `"pass"`. |
+| `warn` | integer | Number of checks with status `"warn"`. |
+| `fail` | integer | Number of checks with status `"fail"`. |
+
+Each item in `checks` contains:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | Stable check identifier, such as `"title"` or `"image_alt"`. |
+| `category` | string | Check category. |
+| `status` | string | One of `"pass"`, `"warn"`, or `"fail"`. |
+| `score` | integer | Points earned by this check. |
+| `max_score` | integer | Maximum points available for this check. |
+| `message` | string | English explanation of the result. |
+| `message_ur` | string | Roman Urdu explanation of the result. |
+| `details` | object | Check-specific evidence. Its contents vary by check, so consumers should not assume a fixed set of keys. |
+| `display_message` | string | The message selected for display in the active language. |
+
+There is currently no `schema_version` field. Consumers should tolerate additional fields in future versions.
+
+#### Error payload (`--json` + `AuditError`, exit code `1`)
+
+Written to `stdout`:
+
+~~~json
+{
+  "tool": "besto-local-seo-audit",
+  "version": "0.1.0",
+  "error": true,
+  "error_code": "invalid_url",
+  "message": "Invalid URL"
+}
+~~~
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tool` | string | Always `"besto-local-seo-audit"`. |
+| `version` | string | CLI version (currently `"0.1.0"`). |
+| `error` | boolean | Always `true` on error. |
+| `error_code` | string | Machine-readable error category: `invalid_url` (invalid URL), `timeout` (request timed out), `non_html` (main page not HTML), `fetch_error` (could not fetch main page, including HTTP >= 400 or network error), or `audit_error` (other audit failure). |
+| `message` | string | Human-readable error message. |
+
+Without `--json`, the same error is printed to stderr prefixed with `Error:` and the exit code is still `1`.
+
 ## What It Checks (100-Point Breakdown)
 
 | Category | Check | Max Points | Pass Criteria |
