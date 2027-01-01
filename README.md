@@ -58,7 +58,7 @@ Use `--json` to print a single JSON object to stdout. A successful audit has the
 | `final_url` | string | The final URL after any redirects. |
 | `score` | integer | Total score. |
 | `max_score` | integer | Maximum possible score, currently `100`. |
-| `grade` | string | `"A"` for 90+, `"B"` for 75+, `"C"` for 60+, `"D"` for 40+, otherwise `"F"`. |
+| `grade` | string | Letter grade derived from `score`. |
 | `summary` | object | Counts of checks by status; see below. |
 | `checks` | array | One object per check; see below. |
 
@@ -86,23 +86,27 @@ Each item in `checks` contains:
 
 There is currently no `schema_version` field. Consumers should tolerate additional fields in future versions.
 
-### Error output
+#### Error payload (`--json` + `AuditError`, exit code `1`)
 
-If the audit cannot be completed and `--json` is used, the tool prints an error object to stdout and exits with code `1`:
+Written to `stdout`:
 
 ~~~json
 {
   "tool": "besto-local-seo-audit",
   "version": "0.1.0",
-  "error": "..."
+  "error": true,
+  "error_code": "invalid_url",
+  "message": "Invalid URL"
 }
 ~~~
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `tool` | string | Always `"besto-local-seo-audit"`. |
-| `version` | string | Tool version, currently `"0.1.0"`. |
-| `error` | string | Human-readable description of why the audit could not be completed. |
+| `version` | string | CLI version (currently `"0.1.0"`). |
+| `error` | boolean | Always `true` on error. |
+| `error_code` | string | Machine-readable error category: `invalid_url` (invalid URL), `timeout` (request timed out), `non_html` (main page not HTML), `fetch_error` (could not fetch main page, including HTTP >= 400 or network error), or `audit_error` (other audit failure). |
+| `message` | string | Human-readable error message. |
 
 Without `--json`, the same error is printed to stderr prefixed with `Error:` and the exit code is still `1`.
 
