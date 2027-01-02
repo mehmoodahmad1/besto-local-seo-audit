@@ -59,6 +59,7 @@ Use `--json` to print a single JSON object to stdout. A successful audit has the
 | --- | --- | --- |
 | `tool` | string | Always `"besto-local-seo-audit"`. |
 | `version` | string | Tool version, currently `"0.1.0"`. |
+| `schema_version` | string | JSON schema revision, currently `"1"`. |
 | `language` | string | `"en"` by default, or `"ur"` with `--urdu`. |
 | `url` | string | The URL supplied on the command line. |
 | `final_url` | string | The final URL after any redirects. |
@@ -90,7 +91,7 @@ Each item in `checks` contains:
 | `details` | object | Check-specific evidence. Its contents vary by check, so consumers should not assume a fixed set of keys. |
 | `display_message` | string | The message selected for display in the active language. |
 
-There is currently no `schema_version` field. Consumers should tolerate additional fields in future versions.
+Consumers should tolerate additional fields in future versions.
 
 #### Error payload (`--json` + `AuditError`, exit code `1`)
 
@@ -100,6 +101,7 @@ Written to `stdout`:
 {
   "tool": "besto-local-seo-audit",
   "version": "0.1.0",
+  "schema_version": "1",
   "error": true,
   "error_code": "invalid_url",
   "message": "Invalid URL"
@@ -110,6 +112,7 @@ Written to `stdout`:
 | --- | --- | --- |
 | `tool` | string | Always `"besto-local-seo-audit"`. |
 | `version` | string | CLI version (currently `"0.1.0"`). |
+| `schema_version` | string | JSON schema revision, currently `"1"`. |
 | `error` | boolean | Always `true` on error. |
 | `error_code` | string | Machine-readable error category: `invalid_url` (invalid URL), `timeout` (request timed out), `non_html` (main page not HTML), `fetch_error` (could not fetch main page, including HTTP >= 400 or network error), or `audit_error` (other audit failure). |
 | `message` | string | Human-readable error message. |

@@ -357,6 +357,7 @@ class JsonSchemaDocumentationTests(unittest.TestCase):
             [
                 "tool",
                 "version",
+                "schema_version",
                 "language",
                 "url",
                 "final_url",
@@ -369,6 +370,7 @@ class JsonSchemaDocumentationTests(unittest.TestCase):
         )
         self.assertEqual(payload["tool"], "besto-local-seo-audit")
         self.assertEqual(payload["version"], "0.1.0")
+        self.assertEqual(payload["schema_version"], "1")
         self.assertIn(payload["language"], {"en", "ur"})
         self.assertEqual(set(payload["summary"].keys()), {"pass", "warn", "fail"})
         self.assertTrue(payload["checks"])
@@ -406,10 +408,11 @@ class JsonSchemaDocumentationTests(unittest.TestCase):
         payload = json.loads(stdout_buf.getvalue())
         self.assertEqual(
             set(payload.keys()),
-            {"tool", "version", "error", "error_code", "message"},
+            {"tool", "version", "schema_version", "error", "error_code", "message"},
         )
         self.assertEqual(payload["tool"], "besto-local-seo-audit")
         self.assertEqual(payload["version"], "0.1.0")
+        self.assertEqual(payload["schema_version"], "1")
         self.assertIs(payload["error"], True)
         self.assertEqual(payload["error_code"], "invalid_url")
         self.assertEqual(payload["message"], "Invalid URL")
@@ -527,3 +530,21 @@ class UserAgentTests(unittest.TestCase):
                 main(["--help"])
         self.assertEqual(ctx.exception.code, 0)
         self.assertIn("--user-agent", stdout_buf.getvalue())
+
+    def test_json_includes_schema_version(self) -> None:
+        report = audit_html(PERFECT_HTML, url="https://example.com/")
+        data = json.loads(format_json(report))
+        self.assertEqual(data["schema_version"], "1")
+        keys = list(data.keys())
+        self.assertEqual(keys.index("schema_version"), keys.index("version") + 1)
+
+        stdout_buf = io.StringIO()
+        with redirect_stdout(stdout_buf):
+            exit_code = main(["not-a-url", "--json"])
+        self.assertEqual(exit_code, 1)
+        err_data = json.loads(stdout_buf.getvalue())
+        self.assertEqual(err_data["schema_version"], "1")
+        err_keys = list(err_data.keys())
+        self.assertEqual(
+            err_keys.index("schema_version"), err_keys.index("version") + 1
+        )

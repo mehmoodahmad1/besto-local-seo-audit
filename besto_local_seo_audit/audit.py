@@ -1215,6 +1215,7 @@ def format_json(report: AuditReport, *, urdu: bool = False) -> str:
     payload: dict[str, Any] = {
         "tool": "besto-local-seo-audit",
         "version": "0.1.0",
+        "schema_version": "1",
         "language": "ur" if urdu else "en",
         "url": report.url,
         "final_url": report.final_url,
