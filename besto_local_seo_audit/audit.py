@@ -205,12 +205,34 @@ def validate_url(raw_url: str) -> str:
     return cleaned
 
 
-def default_fetcher(url: str, timeout: float = DEFAULT_TIMEOUT) -> FetchResponse:
+def validate_user_agent(value: str) -> str:
+    if "\r" in value or "\n" in value:
+        raise ValueError("User-Agent must not contain CR or LF characters.")
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("User-Agent must not be empty.")
+    return cleaned
+
+
+def make_fetcher(user_agent: str) -> Fetcher:
+    cleaned_user_agent = validate_user_agent(user_agent)
+
+    def fetcher(url: str, timeout: float = DEFAULT_TIMEOUT) -> FetchResponse:
+        return default_fetcher(url, timeout, user_agent=cleaned_user_agent)
+
+    return fetcher
+
+
+def default_fetcher(
+    url: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    user_agent: str = USER_AGENT,
+) -> FetchResponse:
     """Fetch a URL using only Python stdlib urllib."""
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": USER_AGENT,
+            "User-Agent": user_agent,
             "Accept": "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.8",
         },
         method="GET",
@@ -1111,9 +1133,17 @@ def audit_url(
     *,
     timeout: float = DEFAULT_TIMEOUT,
     fetcher: Fetcher = default_fetcher,
+    user_agent: str | None = None,
 ) -> AuditReport:
     """Validate, fetch, and run the complete 100-point Local SEO audit on a URL."""
     url = validate_url(raw_url)
+    if user_agent is not None:
+        try:
+            cleaned_user_agent = validate_user_agent(user_agent)
+        except ValueError as exc:
+            raise AuditError(str(exc)) from exc
+        if fetcher is default_fetcher:
+            fetcher = make_fetcher(cleaned_user_agent)
     response = fetcher(url, timeout)
 
     if response.status != 200:
