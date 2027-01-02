@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 import json
 import unittest
+import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
+from email.message import Message
+from unittest import mock
 
 from besto_local_seo_audit.__main__ import main
 from besto_local_seo_audit.audit import (
@@ -14,6 +17,7 @@ from besto_local_seo_audit.audit import (
     FetchResponse,
     InvalidURLError,
     NonHTMLError,
+    USER_AGENT,
     audit_html,
     audit_url,
     format_json,
@@ -409,3 +413,117 @@ class JsonSchemaDocumentationTests(unittest.TestCase):
         self.assertIs(payload["error"], True)
         self.assertEqual(payload["error_code"], "invalid_url")
         self.assertEqual(payload["message"], "Invalid URL")
+
+
+class UserAgentTests(unittest.TestCase):
+    def _make_fake_urlopen(self, captured_requests: list[urllib.request.Request]):
+        class _FakeResponse:
+            def __init__(self, body: bytes, url: str, content_type: str) -> None:
+                self._body = body
+                self._url = url
+                self.status = 200
+                self.headers = Message()
+                self.headers["Content-Type"] = content_type
+
+            def getcode(self) -> int:
+                return self.status
+
+            def geturl(self) -> str:
+                return self._url
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> "_FakeResponse":
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> bool:
+                return False
+
+        def _fake_urlopen(request: urllib.request.Request, timeout: float):
+            captured_requests.append(request)
+            req_url = request.full_url
+            if req_url.endswith("/robots.txt"):
+                return _FakeResponse(
+                    b"User-agent: *\nAllow: /\n",
+                    req_url,
+                    "text/plain; charset=utf-8",
+                )
+            if req_url.endswith("/sitemap.xml"):
+                return _FakeResponse(
+                    b"<?xml version='1.0'?>"
+                    b"<urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'></urlset>",
+                    req_url,
+                    "application/xml; charset=utf-8",
+                )
+            return _FakeResponse(
+                PERFECT_HTML.encode("utf-8"),
+                req_url,
+                "text/html; charset=utf-8",
+            )
+
+        return _fake_urlopen
+
+    def test_user_agent_default_header_sent(self) -> None:
+        captured: list[urllib.request.Request] = []
+        stdout_buf = io.StringIO()
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=self._make_fake_urlopen(captured)
+        ):
+            with redirect_stdout(stdout_buf):
+                exit_code = main(["https://example.com", "--json"])
+        self.assertEqual(exit_code, 0)
+        self.assertGreaterEqual(len(captured), 2)
+        for req in captured:
+            self.assertEqual(req.get_header("User-agent"), USER_AGENT)
+
+    def test_user_agent_custom_header_sent(self) -> None:
+        captured: list[urllib.request.Request] = []
+        stdout_buf = io.StringIO()
+        with mock.patch(
+            "urllib.request.urlopen", side_effect=self._make_fake_urlopen(captured)
+        ):
+            with redirect_stdout(stdout_buf):
+                exit_code = main(
+                    ["https://example.com", "--json", "--user-agent", "MyBot/1.0"]
+                )
+        self.assertEqual(exit_code, 0)
+        self.assertGreaterEqual(len(captured), 3)
+        urls = [req.full_url for req in captured]
+        self.assertTrue(any(u.endswith("/robots.txt") for u in urls))
+        self.assertTrue(any(u.endswith("/sitemap.xml") for u in urls))
+        for req in captured:
+            self.assertEqual(req.get_header("User-agent"), "MyBot/1.0")
+
+    def test_user_agent_empty_rejected(self) -> None:
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            with self.assertRaises(SystemExit) as ctx:
+                main(["https://example.com", "--user-agent", "   "])
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("User-Agent must not be empty.", stderr_buf.getvalue())
+
+    def test_user_agent_crlf_rejected(self) -> None:
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            with self.assertRaises(SystemExit) as ctx:
+                main(
+                    [
+                        "https://example.com",
+                        "--user-agent",
+                        "MyBot/1.0\r\nX-Injected: 1",
+                    ]
+                )
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn(
+            "User-Agent must not contain CR or LF characters.",
+            stderr_buf.getvalue(),
+        )
+
+    def test_help_mentions_user_agent(self) -> None:
+        stdout_buf = io.StringIO()
+        with redirect_stdout(stdout_buf):
+            with self.assertRaises(SystemExit) as ctx:
+                main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("--user-agent", stdout_buf.getvalue())

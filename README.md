@@ -35,6 +35,12 @@ python -m besto_local_seo_audit https://example.com --json --urdu --timeout 15
 besto-local-seo-audit https://example.com
 ~~~
 
+- `--user-agent <value>`: Send a custom `User-Agent` header on all HTTP requests made during the audit (main page, `robots.txt`, and `sitemap.xml`). When omitted, the built-in default `User-Agent` is used. Empty/whitespace values and CR/LF characters are rejected with exit code `2`.
+
+```bash
+python -m besto_local_seo_audit https://example.com --user-agent "MyBot/1.0"
+```
+
 ## Exit Codes
 
 | Code | Meaning |
