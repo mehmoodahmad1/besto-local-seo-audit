@@ -16,7 +16,15 @@ from .audit import (
     default_fetcher,
     format_json,
     format_text,
+    validate_user_agent,
 )
+
+
+def _parse_user_agent(value: str) -> str:
+    try:
+        return validate_user_agent(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,6 +58,16 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"HTTP timeout in seconds (default: {DEFAULT_TIMEOUT}).",
     )
     parser.add_argument(
+        "--user-agent",
+        type=_parse_user_agent,
+        default=None,
+        help=(
+            "Custom User-Agent header to send with every HTTP request "
+            "(main page, robots.txt, and sitemap). "
+            "Defaults to the built-in User-Agent when omitted."
+        ),
+    )
+    parser.add_argument(
         "--version",
         action="version",
         version=f"besto-local-seo-audit {__version__}",
@@ -66,7 +84,12 @@ def main(
     args = parser.parse_args(argv)
 
     try:
-        report = audit_url(args.url, timeout=args.timeout, fetcher=fetcher)
+        report = audit_url(
+            args.url,
+            timeout=args.timeout,
+            fetcher=fetcher,
+            user_agent=args.user_agent,
+        )
     except AuditError as exc:
         if args.as_json:
             err_payload = {
