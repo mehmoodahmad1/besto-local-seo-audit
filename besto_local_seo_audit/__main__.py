@@ -95,6 +95,7 @@ def main(
             err_payload = {
                 "tool": "besto-local-seo-audit",
                 "version": __version__,
+                "schema_version": "1",
                 "error": True,
                 "error_code": exc.code,
                 "message": str(exc),
